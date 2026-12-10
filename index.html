@@ -326,6 +326,7 @@ function checkShardCollision() {
   const shard = state.shard;
   if (!shard || shard.hit || state.clock < shard.active || state.positions[shard.rail] !== shard.node) return false;
   shard.hit = true;
+  shard.hitAt = state.clock;
   state.moves = Math.max(0,state.moves-SHARD_COST);
   const max = current().rails[shard.rail].max;
   state.positions[shard.rail] += shard.node === max ? -1 : 1;
@@ -417,12 +418,32 @@ function drawShard(x,y,shard,time) {
   ctx.translate(x,y);
   ctx.globalAlpha = intensity;
   ctx.strokeStyle = '#ff916b';
-  ctx.lineWidth = 3;
-  ctx.setLineDash(active ? [] : [5,5]);
+  ctx.lineWidth = active ? 5 : 3;
+  ctx.setLineDash(active ? [] : [4,4]);
   ctx.beginPath();
   ctx.arc(0,0,active ? 27 : 24,0,TURN);
   ctx.stroke();
   ctx.setLineDash([]);
+  if (active) {
+    ctx.strokeStyle = '#ffde9c9a';
+    ctx.lineWidth = 2;
+    for (let ray = 0; ray < 8; ray++) {
+      const angle = ray*TURN/8;
+      ctx.beginPath();
+      ctx.moveTo(28*Math.cos(angle),28*Math.sin(angle));
+      ctx.lineTo(35*Math.cos(angle),35*Math.sin(angle));
+      ctx.stroke();
+    }
+  }
+  if (shard.hit && !reduceMotion) {
+    const progress = clamp((state.clock-shard.hitAt)/.34,0,1);
+    ctx.save();
+    ctx.globalAlpha = 1-progress;
+    ctx.beginPath();
+    ctx.arc(0,0,29+progress*29,0,TURN);
+    ctx.stroke();
+    ctx.restore();
+  }
   const tint = active ? '#fff1b7' : '#ff956e';
   poly(ctx,[[0,-29],[12,-9],[3,-9],[12,9],[2,7],[-2,27],[-7,6],[-14,9],[-8,-12]],tint,'#36172c');
   ctx.restore();
@@ -460,7 +481,6 @@ function drawRails(time) {
       ctx.stroke();
     }
     const hazard = state.shard;
-    if (hazard?.rail === index) drawShard(nodeX(index,hazard.node),y,hazard,time);
     const x = nodeX(index,state.positions[index]);
     ctx.save();
     ctx.shadowColor = '#72ffd5';
@@ -468,6 +488,7 @@ function drawRails(time) {
     poly(ctx,[[x,y-21],[x+13,y-13],[x+20,y],[x+13,y+13],[x,y+21],[x-13,y+13],[x-20,y],[x-13,y-13]],'#9bffe1','#e3fff8');
     ctx.restore();
     poly(ctx,[[x,y-11],[x+11,y],[x,y+11],[x-11,y]],'#3e8d84','#faeeee');
+    if (hazard?.rail === index) drawShard(nodeX(index,hazard.node),y,hazard,time);
   });
 }
 
