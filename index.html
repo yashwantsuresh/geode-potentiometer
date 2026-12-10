@@ -46,11 +46,13 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 .toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.toolbar button{min-height:40px}
 .shardTimer{margin:8px 0 0;color:var(--amber);font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;min-height:17px}.shardTimer:empty{display:none}
 .card .attemptStats{color:var(--mint);font-variant-numeric:tabular-nums;font-size:12px;margin-bottom:6px}
+.stage-picker{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin-bottom:9px}.stage-picker select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px;color:inherit;font:inherit}.stage-picker select:focus-visible{outline:2px solid var(--mint)}
 </style>
 </head>
 <body>
 <main>
 <header><h1>Geode Potentiometer</h1><div class="toolbar"><button id="sound" type="button" aria-pressed="false">Sound off</button><button id="undo" type="button" disabled>Undo</button><button id="pause" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart level</button></div></header>
+<div class="stage-picker"><label for="stagePicker">Stage</label><select id="stagePicker"><option value="0">1 · Calibration</option><option value="1" disabled>2 · Resonance (locked)</option></select></div>
 <dl class="stats" aria-label="Puzzle dashboard">
   <div><dt id="stageName">Calibration</dt><dd id="level">1 / 2</dd></div>
   <div><dt>Moves</dt><dd id="moves">4</dd></div>
@@ -106,6 +108,13 @@ const levels = [
   { name:'Resonance', moves:10, targets:[16,5,22], rails: [{ max: 6, weight: 1, start: 2 },{ max: 5, weight: 2, start: 1 },{ max: 4, weight: 3, start: 2 }] }
 ];
 const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null, probe:null, previousMove:null, steps:0, hits:0 };
+let resonanceUnlocked = false;
+try { resonanceUnlocked = localStorage.getItem("geode-resonance-unlocked") === "true"; } catch {}
+const stagePicker = document.querySelector("#stagePicker");
+stagePicker.addEventListener("change",() => {
+  const index = Number(stagePicker.value);
+  if (index === 0 || (index === 1 && resonanceUnlocked)) play(index);
+});
 let audioContext;
 let soundEnabled = false;
 const sounds = {step:[290],warning:[240,180],match:[414,552,696],strike:[130,100]};
@@ -258,6 +267,9 @@ function updateRailGuide() {
 
 function updateHUD() {
   updateRailGuide();
+  stagePicker.value = String(state.index);
+  stagePicker.options[1].disabled = !resonanceUnlocked;
+  stagePicker.options[1].textContent = resonanceUnlocked ? "2 · Resonance" : "2 · Resonance (locked)";
   preview(state.probe);
   const goal = current().targets[Math.min(state.objective,current().targets.length-1)];
   const a = voltage();
@@ -367,6 +379,8 @@ function acceptMatch() {
   cue('match');
   if (state.objective === current().targets.length) {
     if (state.index === 0) {
+      resonanceUnlocked = true;
+      try { localStorage.setItem('geode-resonance-unlocked','true'); } catch {}
       result('next','Level 1 complete','Calibration is stable. In Resonance, use three rails and leave flashing nodes before they strike.','Start level 2');
     } else {
       result('win','Both motors synchronized','You matched all three Level 2 voltage splits with '+state.moves+' moves left.','Play again');
@@ -640,7 +654,7 @@ for (const name of ['pointerup','pointercancel','lostpointercapture']) {
 
 const keys = { ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down' };
 document.addEventListener('keydown',event => {
-  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.ctrlKey || event.altKey || event.metaKey || event.target === stagePicker) return;
   if (event.code === 'KeyZ' && state.previousMove && !event.repeat) {
     event.preventDefault();
     undoPracticeMove();
