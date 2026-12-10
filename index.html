@@ -43,11 +43,12 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 .readouts{display:flex;flex-wrap:wrap;column-gap:19px;row-gap:3px;margin-top:8px}.readouts p+p{color:var(--muted)}
 .probe{min-height:18px;color:#e7c7ff;margin-top:3px}.probe:empty{display:none}
 @media(max-width:560px){header{flex-wrap:wrap}header h1{flex:1;min-width:160px}.controls button{min-height:44px}.stats dt{letter-spacing:.025em}.stats div{padding-inline:5px}.checkpoints li{padding-inline:6px}.feedback{min-height:44px}}.controls button:active:enabled{background:#57327e;transform:translateY(1px)}.stats dd[data-low="true"]{color:var(--amber)}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.toolbar button{min-height:40px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Geode Potentiometer</h1><button id="restart" type="button" disabled>Restart level</button></header>
+<header><h1>Geode Potentiometer</h1><div class="toolbar"><button id="pause" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart level</button></div></header>
 <dl class="stats" aria-label="Puzzle dashboard">
   <div><dt id="stageName">Calibration</dt><dd id="level">1 / 2</dd></div>
   <div><dt>Moves</dt><dd id="moves">4</dd></div>
@@ -76,7 +77,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 </div>
 <div class="readouts"><p id="voltageGuide" class="guide"></p><p class="guide" id="railGuide" aria-live="polite"></p></div>
 <p id="probe" class="guide probe" aria-hidden="true"></p>
-<p id="help" class="help">Drag or click a rail. Use ← → to slide, ↑ ↓ to select a rail, and R to restart.</p>
+<p id="help" class="help">Drag or click a rail. Use ← → to slide, ↑ ↓ to select a rail, P to pause, and R to restart.</p>
 </main>
 <script>
 'use strict';
@@ -239,6 +240,9 @@ function updateHUD() {
     return item;
   }));
   restart.disabled = state.mode === 'menu';
+  const pause = document.querySelector('#pause');
+  pause.disabled = state.mode !== 'play' && state.mode !== 'paused';
+  pause.textContent = state.mode === 'paused' ? 'Resume' : 'Pause';
   for (const button of controls) {
     const selectRail = button.dataset.control === 'up' || button.dataset.control === 'down';
     button.disabled = state.mode !== 'play' || (selectRail && current().rails.length === 1);
@@ -282,6 +286,18 @@ function result(mode, title, details, button) {
   overlay.hidden = false;
   updateHUD();
   action.focus({preventScroll:true});
+}
+
+function togglePause() {
+  if (state.mode === "play") {
+    result("paused","Puzzle paused","Your contacts, moves and hazard countdown are held here.","Resume");
+  } else if (state.mode === "paused") {
+    state.mode = "play";
+    overlay.hidden = true;
+    message("Puzzle resumed.");
+    updateHUD();
+    board.focus({preventScroll:true});
+  }
 }
 
 function lose() {
@@ -529,6 +545,11 @@ for (const name of ['pointerup','pointercancel','lostpointercapture']) {
 const keys = { ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down' };
 document.addEventListener('keydown',event => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if ((event.code === 'KeyP' || event.code === 'Escape') && (state.mode === 'play' || state.mode === 'paused')) {
+    event.preventDefault();
+    if (!event.repeat) togglePause();
+    return;
+  }
   if (event.code === 'KeyR' && state.mode !== 'menu' && !event.repeat) {
     event.preventDefault();
     play(state.index);
@@ -541,8 +562,10 @@ document.addEventListener('keydown',event => {
 
 for (const button of controls) button.addEventListener('click',() => readControl(button.dataset.control));
 restart.addEventListener('click',() => play(state.index));
+document.querySelector('#pause').addEventListener('click',togglePause);
 action.addEventListener('click',() => {
-  if (state.mode === 'next') play(1);
+  if (state.mode === 'paused') togglePause();
+  else if (state.mode === 'next') play(1);
   else if (state.mode === 'lose') play(state.index);
   else play(0);
 });
