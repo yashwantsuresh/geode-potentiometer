@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100c20">
 <title>Geode Potentiometer</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f5eeff;background:#100c20;--panel:#1b1430;--line:#9c73e445;--muted:#c2b2dc;--mint:#9bffe1;--amber:#ffc57c}
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f5eeff;background:#100c20;--panel:#1d1531;--line:#9c73e445;--muted:#c2b2dc;--mint:#9bffe1;--amber:#ffc57c}
 *{box-sizing:border-box}
 body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 40% 0%,#30204d,transparent 62%),#100c20}
 main{width:min(100%,1080px);margin:auto;padding:clamp(14px,3vw,28px) clamp(12px,3vw,28px)}
@@ -22,7 +22,7 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-
 .stats dt{font-size:clamp(9px,1.3vw,11px);font-weight:800;letter-spacing:.065em;text-transform:uppercase;color:var(--muted)}
 .stats dd{font-size:clamp(14px,2.5vw,24px);font-weight:850;margin:3px 0 0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats .goal{color:var(--mint);font-size:clamp(12px,2.4vw,24px)}
-.stage{position:relative;overflow:hidden;border-radius:12px;border:1px solid #a884ef77;background:#190f31;box-shadow:0 18px 46px #08041680}
+.stage{position:relative;overflow:hidden;border-radius:12px;border:1px solid #a884ef77;background:#190f31;box-shadow:0 18px 46px #08041680,0 0 26px #9b63d51a}
 canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:none}
 .overlay{display:grid;place-items:center;position:absolute;inset:0;padding:12px;background:#0a0716a0}
 .overlay[hidden]{display:none}
@@ -202,10 +202,25 @@ function crystal(paint, x, y, size, lean, bright) {
   const [face,light,shade,edge] = bright
     ? ['#634082','#b48ad6','#34204d','#c094e8b0']
     : ['#372650','#664480','#211637','#805aa884'];
-  poly(paint,[[-13,2],[-12,-23],[-3,-48],[11,-30],[15,-10],[11,5]],face,edge);
-  poly(paint,[[-12,-23],[-3,-48],[2,-29],[0,4],[-13,2]],light);
+  const quartz = paint.createLinearGradient(-14,-37,12,7);
+  quartz.addColorStop(0,light);
+  quartz.addColorStop(.56,face);
+  quartz.addColorStop(1,shade);
+  const reflection = paint.createLinearGradient(0,-48,0,5);
+  reflection.addColorStop(0,bright ? '#d8bcff' : '#865fa7');
+  reflection.addColorStop(.45,light);
+  reflection.addColorStop(1,face);
+  poly(paint,[[-13,2],[-12,-23],[-3,-48],[11,-30],[15,-10],[11,5]],quartz,edge);
+  poly(paint,[[-12,-23],[-3,-48],[2,-29],[0,4],[-13,2]],reflection);
   poly(paint,[[2,-29],[11,-30],[15,-10],[11,5],[0,4]],shade);
-  poly(paint,[[-3,-48],[11,-30],[2,-29]],face,edge);
+  poly(paint,[[-3,-48],[11,-30],[2,-29]],quartz,edge);
+  paint.strokeStyle = bright ? '#f6dbff75' : '#c08fda44';
+  paint.lineWidth = .65;
+  paint.beginPath();
+  paint.moveTo(-3,-47);
+  paint.lineTo(2,-29);
+  paint.lineTo(0,2);
+  paint.stroke();
   paint.restore();
 }
 
@@ -240,7 +255,17 @@ function makeCave() {
     [823,33,1.5,2.73],[893,77,1.9,-2.1],[921,133,1.6,-1.48],
     [919,396,2.5,-.68],[873,453,1.7,-.42],[795,483,1.7,-.5],[936,299,1.3,-.96]
   ];
+  const crystalHalo = paint.createRadialGradient(482,171,12,482,171,315);
+  crystalHalo.addColorStop(0,'#9b65e32e');
+  crystalHalo.addColorStop(1,'#9b65e300');
+  paint.fillStyle = crystalHalo;
+  paint.fillRect(0,0,W,H);
   clusters.forEach(([x,y,size,lean],i) => {
+    const glow = paint.createRadialGradient(x,y,2,x,y,49*size);
+    glow.addColorStop(0,i%3 ? '#a669dc39' : '#c282fb45');
+    glow.addColorStop(1,'#bf74ef00');
+    paint.fillStyle = glow;
+    paint.fillRect(x-50*size,y-50*size,100*size,100*size);
     crystal(paint,x-14,y+8,size*.62,lean-.49,false);
     crystal(paint,x,y,size,lean,i%3!==1);
     crystal(paint,x+18,y+11,size*.51,lean+.44,false);
@@ -487,13 +512,26 @@ function drawMotor(x, y, name, volts, target, direction, time) {
   const tint = direction === 1 ? '#a5ffe6' : '#ffc990';
   ctx.save();
   ctx.translate(x,y);
-  ctx.strokeStyle = '#7c61ad';
+  const shell = ctx.createRadialGradient(-10,-13,4,0,0,48);
+  shell.addColorStop(0,'#49316c');
+  shell.addColorStop(.7,'#211639');
+  shell.addColorStop(1,'#100a20');
+  ctx.fillStyle = shell;
+  ctx.strokeStyle = ready ? '#9bffe1' : '#9874c7';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0,0,46,0,TURN);
-  ctx.stroke();
-  ctx.fillStyle = '#190f2b';
   ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#ad87d579';
+  ctx.lineWidth = 1.2;
+  for (let tick=0; tick<12; tick++) {
+    const angle = tick*TURN/12;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle)*31,Math.sin(angle)*31);
+    ctx.lineTo(Math.cos(angle)*35,Math.sin(angle)*35);
+    ctx.stroke();
+  }
   ctx.strokeStyle = ready ? '#a0ffdf' : tint;
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -571,7 +609,9 @@ function drawRails(time) {
     label(ctx,rail.weight+'V',804,y+6,'800 20px system-ui','#e4d3ff');
     for (let node=0; node <= rail.max; node++) {
       const x = nodeX(index,node);
-      poly(ctx,[[x,y-13],[x+13,y],[x,y+13],[x-13,y]],'#674886','#b899de');
+      poly(ctx,[[x,y-13],[x+13,y],[x,y+13],[x-13,y]],'#352650','#a982d2');
+      poly(ctx,[[x,y-8],[x+8,y],[x,y+8],[x-8,y]],node <= state.positions[index] ? '#76c2b315' : '#e890a720');
+      poly(ctx,[[x,y-11],[x+11,y],[x,y],[x-11,y]],'#bea6dd35');
     }
     if (state.probe?.rail === index) {
       const projected = nodeX(index,state.probe.node);
@@ -586,9 +626,14 @@ function drawRails(time) {
     ctx.save();
     ctx.shadowColor = '#72ffd5';
     ctx.shadowBlur = selected ? 20 : 8;
-    poly(ctx,[[x,y-21],[x+13,y-13],[x+20,y],[x+13,y+13],[x,y+21],[x-13,y+13],[x-20,y],[x-13,y-13]],'#9bffe1','#e3fff8');
+    const contact = ctx.createLinearGradient(x-10,y-20,x+10,y+20);
+    contact.addColorStop(0,'#edfff5');
+    contact.addColorStop(.4,'#9bffe1');
+    contact.addColorStop(1,'#499f92');
+    poly(ctx,[[x,y-21],[x+13,y-13],[x+20,y],[x+13,y+13],[x,y+21],[x-13,y+13],[x-20,y],[x-13,y-13]],contact,'#e3fff8');
     ctx.restore();
-    poly(ctx,[[x,y-11],[x+11,y],[x,y+11],[x-11,y]],'#3e8d84','#faeeee');
+    poly(ctx,[[x,y-11],[x+11,y],[x,y+11],[x-11,y]],'#387671','#e5fff5');
+    poly(ctx,[[x,y-8],[x+7,y],[x,y+2],[x-7,y]],'#82dfc8');
     if (hazard?.rail === index) drawShard(nodeX(index,hazard.node),y,hazard,time);
   });
 }
@@ -603,6 +648,19 @@ function paint(time) {
   ctx.lineTo(480,116);
   ctx.lineTo(507,89);
   ctx.lineTo(575,89);
+  ctx.stroke();
+  const bridge = ctx.createLinearGradient(369,89,591,89);
+  bridge.addColorStop(0,'#9bffe1');
+  bridge.addColorStop(.5,'#ad87d5');
+  bridge.addColorStop(1,'#ffc990');
+  ctx.strokeStyle = bridge;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(369,97);
+  ctx.lineTo(450,97);
+  ctx.lineTo(480,126);
+  ctx.lineTo(510,97);
+  ctx.lineTo(591,97);
   ctx.stroke();
   poly(ctx,[[480,66],[496,88],[480,111],[464,88]],'#7c53a8','#e2c9ff');
   label(ctx,'MATCH '+Math.min(state.objective+1,current().targets.length)+' / '+current().targets.length,480,150,'800 20px system-ui','#dbcaee');
