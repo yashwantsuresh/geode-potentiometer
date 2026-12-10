@@ -37,6 +37,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
 .controls button{padding-inline:4px}
 .help{margin-top:10px;color:var(--muted);font-size:clamp(11px,1.6vw,13px);line-height:1.45}
 @media(max-width:560px){.stats div{padding-block:7px}.card button{margin-top:8px;min-height:32px;padding:5px 10px}.feedback{min-height:38px}.controls button{font-size:11px}}
+.checkpoints{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 9px;color:var(--muted);font-size:12px;font-weight:750}.checkpoints ol{display:flex;gap:6px;list-style:none;margin:0;padding:0}.checkpoints li{padding:3px 9px;border-radius:5px;border:1px solid var(--line);font-variant-numeric:tabular-nums}.checkpoints [data-state="current"]{color:#f7efff;border-color:#b48fe2}.checkpoints [data-state="done"]{color:var(--mint);border-color:#6cc9aa}
 </style>
 </head>
 <body>
@@ -49,6 +50,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
   <div><dt>Motor B</dt><dd id="motorB">6 V</dd></div>
   <div><dt>Target A / B</dt><dd class="goal" id="target">6 / 2 V</dd></div>
 </dl>
+<div class="checkpoints"><span id="objectiveLabel">Voltage matches</span><ol id="checkpoints" aria-labelledby="objectiveLabel"></ol></div>
 <section class="stage" aria-label="Geode puzzle">
   <canvas id="board" width="960" height="490" tabindex="0" aria-label="Quartz rails and twin motors" aria-describedby="help">Use the slider buttons to play.</canvas>
   <div id="overlay" class="overlay">
@@ -203,6 +205,15 @@ function updateHUD() {
   displays.motorA.textContent = a+' V';
   displays.motorB.textContent = (total()-a)+' V';
   displays.target.textContent = goal+' / '+(total()-goal)+' V';
+  const checkpoints = document.querySelector('#checkpoints');
+  checkpoints.replaceChildren(...current().targets.map((target,index) => {
+    const item = document.createElement('li');
+    item.textContent = target+' / '+(total()-target);
+    item.dataset.state = index < state.objective ? 'done' : index === state.objective ? 'current' : 'pending';
+    item.setAttribute('aria-label',item.textContent+' V, '+item.dataset.state);
+    if (item.dataset.state === 'current') item.setAttribute('aria-current','step');
+    return item;
+  }));
   restart.disabled = state.mode === 'menu';
   for (const button of controls) {
     const selectRail = button.dataset.control === 'up' || button.dataset.control === 'down';
