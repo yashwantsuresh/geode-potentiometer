@@ -39,6 +39,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
 @media(max-width:560px){.stats div{padding-block:7px}.card button{margin-top:8px;min-height:32px;padding:5px 10px}.feedback{min-height:38px}.controls button{font-size:11px}}
 .checkpoints{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 9px;color:var(--muted);font-size:12px;font-weight:750}.checkpoints ol{display:flex;gap:6px;list-style:none;margin:0;padding:0}.checkpoints li{padding:3px 9px;border-radius:5px;border:1px solid var(--line);font-variant-numeric:tabular-nums}.checkpoints [data-state="current"]{color:#f7efff;border-color:#b48fe2}.checkpoints [data-state="done"]{color:var(--mint);border-color:#6cc9aa}
 .split{height:9px;position:relative;margin:-2px 1px 11px;border-radius:8px;background:#b7775a;--actual:25%;--goal:75%}.split span{display:block;background:#71dfbf;width:var(--actual);height:100%;border-radius:8px 0 0 8px;transition:width .15s}.split::after{content:"";position:absolute;left:clamp(2px,var(--goal),calc(100% - 2px));width:2px;background:#fff1e0;top:-3px;bottom:-3px;box-shadow:0 0 0 1px #21122d}@media(prefers-reduced-motion:reduce){.split span{transition:none}}
+.guide{color:#e1d3f6;font-size:13px;font-variant-numeric:tabular-nums}.guide:empty{display:none}
 </style>
 </head>
 <body>
@@ -70,6 +71,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
   <button type="button" data-control="up" aria-label="Select previous rail" disabled>↑ Rail</button>
   <button type="button" data-control="down" aria-label="Select next rail" disabled>↓ Rail</button>
 </div>
+<p id="voltageGuide" class="guide"></p>
 <p id="help" class="help">Drag or click a rail. Use ← → to slide, ↑ ↓ to select a rail, and R to restart.</p>
 </main>
 <script>
@@ -207,6 +209,9 @@ function updateHUD() {
   displays.motorA.textContent = a+' V';
   displays.motorB.textContent = (total()-a)+' V';
   displays.target.textContent = goal+' / '+(total()-goal)+' V';
+  const delta = goal-a;
+  const guide = document.querySelector('#voltageGuide');
+  guide.textContent = state.mode === 'play' && delta ? 'Transfer '+Math.abs(delta)+' V from Motor '+(delta > 0 ? 'B to A.' : 'A to B.') : '';
   const split = document.querySelector('#split');
   split.style.setProperty('--actual',100*a/total()+'%');
   split.style.setProperty('--goal',100*goal/total()+'%');
