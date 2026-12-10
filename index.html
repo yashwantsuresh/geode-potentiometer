@@ -44,6 +44,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 .probe{min-height:18px;color:#e7c7ff;margin-top:3px}.probe:empty{display:none}
 @media(max-width:560px){header{flex-wrap:wrap}header h1{flex:1;min-width:160px}.controls button{min-height:44px}.stats dt{letter-spacing:.025em}.stats div{padding-inline:5px}.checkpoints li{padding-inline:6px}.feedback{min-height:44px}}.controls button:active:enabled{background:#57327e;transform:translateY(1px)}.stats dd[data-low="true"]{color:var(--amber)}
 .toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.toolbar button{min-height:40px}
+.shardTimer{margin:8px 0 0;color:var(--amber);font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;min-height:17px}.shardTimer:empty{display:none}
 </style>
 </head>
 <body>
@@ -68,6 +69,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
     </div>
   </div>
 </section>
+<p id="shardTimer" class="shardTimer" aria-hidden="true"></p>
 <div class="feedback" id="feedback" role="status" aria-live="polite">Match both target voltages.</div>
 <div class="controls" aria-label="Slide and select controls">
   <button type="button" data-control="left" aria-label="Slide left" disabled>← Slide</button>
@@ -592,6 +594,10 @@ fitBoard();
 let last;
 function frame(now) {
   if (last !== undefined) advanceHazards(Math.min((now-last)/1000,.1));
+  const countdown = document.querySelector('#shardTimer');
+  const shard = state.mode === 'play' ? state.shard : null;
+  const text = shard ? 'Rail '+railLabels[shard.rail]+' · node '+(shard.node+1)+(state.clock < shard.active ? ' · strike in '+(shard.active-state.clock).toFixed(1)+' s' : ' · active strike') : '';
+  if (countdown.textContent !== text) countdown.textContent = text;
   last = now;
   paint(now/1000);
   requestAnimationFrame(frame);
