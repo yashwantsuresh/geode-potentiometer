@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#100c20">
+<title>Geode Potentiometer</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f5eeff;background:#100c20;--panel:#1b1430;--line:#9c73e445;--muted:#c2b2dc;--mint:#9bffe1;--amber:#ffc57c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 40% 0%,#30204d,transparent 62%),#100c20}
+main{width:min(100%,1080px);margin:auto;padding:clamp(14px,3vw,28px) clamp(12px,3vw,28px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,4vw,42px);line-height:1;letter-spacing:-.06em}
+button{font:inherit;font-weight:800;font-size:13px;min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:7px;background:#2b1c47;color:#f5eeff;cursor:pointer;touch-action:manipulation}
+button:hover:enabled{background:#412663}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+#restart{flex-shrink:0}
+.stats{display:grid;grid-template-columns:1.15fr .85fr 1fr 1fr 1fr;gap:1px;margin:0 0 12px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--line)}
+.stats div{min-width:0;padding:10px clamp(6px,1.6vw,16px);background:var(--panel)}
+.stats dt{font-size:clamp(9px,1.3vw,11px);font-weight:800;letter-spacing:.065em;text-transform:uppercase;color:var(--muted)}
+.stats dd{font-size:clamp(14px,2.5vw,24px);font-weight:850;margin:3px 0 0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats .goal{color:var(--mint);font-size:clamp(12px,2.4vw,24px)}
+.stage{position:relative;overflow:hidden;border-radius:12px;border:1px solid #a884ef77;background:#190f31;box-shadow:0 18px 46px #08041680}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.overlay{display:grid;place-items:center;position:absolute;inset:0;padding:12px;background:#0a0716a0}
+.overlay[hidden]{display:none}
+.card{width:min(100%,412px);padding:clamp(12px,3vw,29px);border:1px solid #b388ef83;background:#1e1534f7;border-radius:11px;box-shadow:0 14px 42px #080413b0}
+.card h2{font-size:clamp(19px,4.1vw,40px);line-height:1;letter-spacing:-.055em;margin-bottom:8px}
+.card p{font-size:clamp(11px,1.8vw,15px);color:var(--muted);line-height:1.4}
+.card button{margin-top:14px;background:var(--mint);color:#142420;border-color:transparent}
+.card button:hover{background:#cbfff0}
+.feedback{min-height:43px;display:flex;align-items:center;margin-top:7px;padding:6px 10px;font-size:clamp(12px,1.7vw,14px);color:#e1d4f8}
+.feedback[data-tone="good"]{color:var(--mint)}.feedback[data-tone="warning"]{color:var(--amber)}
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
+.controls button{padding-inline:4px}
+.help{margin-top:10px;color:var(--muted);font-size:clamp(11px,1.6vw,13px);line-height:1.45}
+@media(max-width:560px){.stats div{padding-block:7px}.card button{margin-top:8px;min-height:32px;padding:5px 10px}.feedback{min-height:38px}.controls button{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Geode Potentiometer</h1><button id="restart" type="button" disabled>Restart level</button></header>
+<dl class="stats" aria-label="Puzzle dashboard">
+  <div><dt>Level</dt><dd id="level">1 / 2</dd></div>
+  <div><dt>Moves</dt><dd id="moves">4</dd></div>
+  <div><dt>Motor A</dt><dd id="motorA">2 V</dd></div>
+  <div><dt>Motor B</dt><dd id="motorB">6 V</dd></div>
+  <div><dt>Target A / B</dt><dd class="goal" id="target">6 / 2 V</dd></div>
+</dl>
+<section class="stage" aria-label="Geode puzzle">
+  <canvas id="board" width="960" height="490" tabindex="0" aria-label="Quartz rails and twin motors" aria-describedby="help">Use the slider buttons to play.</canvas>
+  <div id="overlay" class="overlay">
+    <div class="card">
+      <h2 id="screenTitle">Split the voltage</h2>
+      <p id="screenText">Slide the quartz contact until both motors show their exact target. Each node crossed spends one move. Each new exact match refunds two.</p>
+      <button id="action" type="button">Start level 1</button>
+    </div>
+  </div>
+</section>
+<div class="feedback" id="feedback" role="status" aria-live="polite">Match both target voltages.</div>
+<div class="controls" aria-label="Slide and select controls">
+  <button type="button" data-control="left" aria-label="Slide left" disabled>← Slide</button>
+  <button type="button" data-control="right" aria-label="Slide right" disabled>Slide →</button>
+  <button type="button" data-control="up" aria-label="Select previous rail" disabled>↑ Rail</button>
+  <button type="button" data-control="down" aria-label="Select next rail" disabled>↓ Rail</button>
+</div>
+<p id="help" class="help">Drag or click a rail. Use ← → to slide, ↑ ↓ to select a rail, and R to restart.</p>
+</main>
+<script>
+'use strict';
+
+const board = document.querySelector('#board');
+const ctx = board.getContext('2d');
+const overlay = document.querySelector('#overlay');
+const action = document.querySelector('#action');
+const restart = document.querySelector('#restart');
+const feedback = document.querySelector('#feedback');
+const controls = [...document.querySelectorAll('[data-control]')];
+const displays = Object.fromEntries(['level','moves','motorA','motorB','target'].map(id => [id, document.getElementById(id)]));
+const W = board.width, H = board.height;
+const TURN = 2 * Math.PI;
+const REFUND = 2;
+const SHARD_COST = 2;
+const RAIL_LEFT = 190, RAIL_RIGHT = 770;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const railLabels = ['I', 'II', 'III'];
+const levels = [
+  { moves: 4, targets: [6,2], rails: [{ max: 4, weight: 2, start: 1 }] },
+  { moves: 10, targets: [16,5,22], rails: [{ max: 6, weight: 1, start: 2 },{ max: 5, weight: 2, start: 1 },{ max: 4, weight: 3, start: 2 }] }
+];
+const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null };
+const current = () => levels[state.index];
+const clamp = (number, minimum, maximum) => Math.max(minimum, Math.min(maximum,number));
+
+function noise(seed) {
+  return () => {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function poly(paint, points, color, stroke) {
+  paint.beginPath();
+  paint.moveTo(points[0][0], points[0][1]);
+  for (const [x,y] of points.slice(1)) paint.lineTo(x,y);
+  paint.closePath();
+  paint.fillStyle = color;
+  paint.fill();
+  if (stroke) {
+    paint.strokeStyle = stroke;
+    paint.lineWidth = 1;
+    paint.stroke();
+  }
+}
+
+function label(paint, text, x, y, style, color, align = 'center') {
+  paint.fillStyle = color;
+  paint.textAlign = align;
+  paint.font = style;
+  paint.fillText(text,x,y);
+}
+
+function crystal(paint, x, y, size, lean, bright) {
+  paint.save();
+  paint.translate(x,y);
+  paint.rotate(lean);
+  paint.scale(size,size);
+  const [face,light,shade,edge] = bright
+    ? ['#634082','#b48ad6','#34204d','#c094e8b0']
+    : ['#372650','#664480','#211637','#805aa884'];
+  poly(paint,[[-13,2],[-12,-23],[-3,-48],[11,-30],[15,-10],[11,5]],face,edge);
+  poly(paint,[[-12,-23],[-3,-48],[2,-29],[0,4],[-13,2]],light);
+  poly(paint,[[2,-29],[11,-30],[15,-10],[11,5],[0,4]],shade);
+  poly(paint,[[-3,-48],[11,-30],[2,-29]],face,edge);
+  paint.restore();
+}
+
+function makeCave() {
+  const cave = document.createElement('canvas');
+  cave.width = W;
+  cave.height = H;
+  const paint = cave.getContext('2d');
+  const rand = noise(1495);
+  const sky = paint.createRadialGradient(470,234,20,480,210,620);
+  sky.addColorStop(0,'#33234e');
+  sky.addColorStop(.57,'#211538');
+  sky.addColorStop(1,'#0c0819');
+  paint.fillStyle = sky;
+  paint.fillRect(0,0,W,H);
+  for (let i=0; i<108; i++) {
+    const x=rand()*W, y=rand()*H, size=16+rand()*130;
+    poly(paint,[[x,y],[x+size,y-size*.21],[x+size*.58,y+size*.38]],i%3 ? '#9268c610' : '#bb87f019');
+  }
+  poly(paint,[[0,0],[274,0],[195,38],[130,55],[70,120],[43,180],[0,215]],'#120b24','#624385');
+  poly(paint,[[689,0],[960,0],[960,283],[912,220],[897,117],[835,71],[758,29]],'#160c2c','#503477');
+  poly(paint,[[0,302],[44,357],[125,409],[204,434],[299,490],[0,490]],'#180f2c','#563781');
+  poly(paint,[[960,293],[916,338],[876,399],[807,438],[710,490],[960,490]],'#170e2b','#5d3c83');
+  for (let i=0; i<260; i++) {
+    const x=rand()*W, y=rand()*H, s=.5+rand()*1.6;
+    paint.fillStyle = i%8 ? '#ac83e94a' : '#eed6ffc0';
+    paint.fillRect(x,y,s,s);
+  }
+  const clusters = [
+    [29,89,1.7,.92],[76,83,1.3,1.8],[129,34,.95,2.4],[35,259,1.9,.9],
+    [62,391,1.9,.42],[113,434,2.05,.48],[170,464,1.35,-.16],[236,489,1.4,.27],
+    [823,33,1.5,2.73],[893,77,1.9,-2.1],[921,133,1.6,-1.48],
+    [919,396,2.5,-.68],[873,453,1.7,-.42],[795,483,1.7,-.5],[936,299,1.3,-.96]
+  ];
+  clusters.forEach(([x,y,size,lean],i) => {
+    crystal(paint,x-14,y+8,size*.62,lean-.49,false);
+    crystal(paint,x,y,size,lean,i%3!==1);
+    crystal(paint,x+18,y+11,size*.51,lean+.44,false);
+  });
+  return cave;
+}
+
+const cave = makeCave();
+
+function total() {
+  return current().rails.reduce((sum,rail) => sum+rail.max*rail.weight,0);
+}
+
+function voltage() {
+  return current().rails.reduce((sum,rail,i) => sum+state.positions[i]*rail.weight,0);
+}
+
+function railY(index) {
+  return state.index === 0 ? 311 : 229 + index*89;
+}
+
+function nodeX(rail, node) {
+  return RAIL_LEFT+(RAIL_RIGHT-RAIL_LEFT)*node/current().rails[rail].max;
+}
+
+function updateHUD() {
+  const goal = current().targets[Math.min(state.objective,current().targets.length-1)];
+  const a = voltage();
+  displays.level.textContent = (state.index+1)+' / '+levels.length;
+  displays.moves.textContent = String(state.moves);
+  displays.motorA.textContent = a+' V';
+  displays.motorB.textContent = (total()-a)+' V';
+  displays.target.textContent = goal+' / '+(total()-goal)+' V';
+  restart.disabled = state.mode === 'menu';
+  for (const button of controls) {
+    const selectRail = button.dataset.control === 'up' || button.dataset.control === 'down';
+    button.disabled = state.mode !== 'play' || (selectRail && current().rails.length === 1);
+  }
+}
+
+function message(text, tone = '') {
+  feedback.textContent = text;
+  feedback.dataset.tone = tone;
+}
+
+function setup(index) {
+  state.index = index;
+  state.positions = current().rails.map(rail => rail.start);
+  state.objective = 0;
+  state.moves = current().moves;
+  state.selected = 0;
+  state.clock = 0;
+  state.nextShard = 4;
+  state.round = 0;
+  state.shard = null;
+  state.drag = null;
+}
+
+function play(index) {
+  setup(index);
+  state.mode = 'play';
+  overlay.hidden = true;
+  message(index === 0 ? 'Each step on this rail transfers 2 V between the motors.' : 'Rails transfer 1 V, 2 V and 3 V per step. Move away from flashing nodes.');
+  updateHUD();
+  board.focus({preventScroll:true});
+}
+
+function result(mode, title, details, button) {
+  state.mode = mode;
+  state.drag = null;
+  document.querySelector('#screenTitle').textContent = title;
+  document.querySelector('#screenText').textContent = details;
+  action.textContent = button;
+  overlay.hidden = false;
+  updateHUD();
+  action.focus({preventScroll:true});
+}
+
+function lose() {
+  result('lose','Out of moves','Match the next voltage target before your moves run out. Each step costs one move, and a shard hit costs two more.','Retry level');
+}
+
+function acceptMatch() {
+  if (voltage() !== current().targets[state.objective]) return false;
+  state.objective++;
+  state.moves += REFUND;
+  state.drag = null;
+  message('Exact match. +2 moves refunded.','good');
+  if (state.objective === current().targets.length) {
+    if (state.index === 0) {
+      result('next','Level 1 complete','Both voltage splits are stable. Level 2 adds three rails and flashing nodes that you need to clear before they strike.','Start level 2');
+    } else {
+      result('win','Both motors synchronized','You matched all three Level 2 voltage splits with '+state.moves+' moves left.','Play again');
+    }
+  }
+  return true;
+}
+
+function checkShardCollision() {
+  const shard = state.shard;
+  if (!shard || shard.hit || state.clock < shard.active || state.positions[shard.rail] !== shard.node) return false;
+  shard.hit = true;
+  state.moves = Math.max(0,state.moves-SHARD_COST);
+  const max = current().rails[shard.rail].max;
+  state.positions[shard.rail] += shard.node === max ? -1 : 1;
+  state.drag = null;
+  message('Crystal strike. -2 moves and the contact was knocked aside.','warning');
+  return true;
+}
+
+function moveContact(rail, direction) {
+  if (state.mode !== 'play') return false;
+  const previous = state.positions[rail];
+  const next = clamp(previous+direction,0,current().rails[rail].max);
+  if (previous === next) return false;
+  state.positions[rail] = next;
+  state.moves--;
+  const hit = checkShardCollision();
+  const matched = acceptMatch();
+  if (state.moves === 0 && state.mode === 'play') lose();
+  updateHUD();
+  return !hit && !matched && state.mode === 'play';
+}
+
+function readControl(control) {
+  if (state.mode !== 'play') return;
+  if (control === 'left' || control === 'right') {
+    moveContact(state.selected, control === 'left' ? -1 : 1);
+    return;
+  }
+  state.selected = clamp(state.selected+(control === 'up' ? -1 : 1),0,current().rails.length-1);
+}
+
+function advanceHazards(seconds) {
+  if (state.mode !== 'play' || state.index === 0) return;
+  state.clock += seconds;
+  if (state.shard && state.clock >= state.shard.end) state.shard = null;
+  if (!state.shard && state.clock >= state.nextShard) {
+    const rail = [1,0,2][state.round%3];
+    const max = current().rails[rail].max;
+    const node = state.positions[rail];
+    const target = state.round%2 ? (node+1)%(max+1) : node;
+    state.shard = { rail, node:target, active:state.clock+2.1, end:state.clock+3.05, hit:false };
+    state.nextShard = state.clock+4.45;
+    state.round++;
+    message('Resonance on rail '+railLabels[rail]+'. Keep clear of the flashing node.','warning');
+  }
+  if (checkShardCollision()) {
+    acceptMatch();
+    if (state.moves === 0 && state.mode === 'play') lose();
+    updateHUD();
+  }
+}
+
+function drawMotor(x, y, name, volts, target, direction, time) {
+  const fraction = volts/total();
+  const ready = volts === target;
+  const tint = direction === 1 ? '#a5ffe6' : '#ffc990';
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.strokeStyle = '#7c61ad';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0,0,46,0,TURN);
+  ctx.stroke();
+  ctx.fillStyle = '#190f2b';
+  ctx.fill();
+  ctx.strokeStyle = ready ? '#a0ffdf' : tint;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0,0,39,-Math.PI/2,-Math.PI/2+TURN*fraction);
+  ctx.stroke();
+  ctx.save();
+  ctx.rotate(reduceMotion ? 0 : time*fraction*direction*2);
+  for (let i=0; i<5; i++) {
+    poly(ctx,[[0,-6],[-7,-27],[5,-29],[9,-17],[4,-4]],direction === 1 ? '#62bea5' : '#cb8b6b');
+    ctx.rotate(TURN/5);
+  }
+  ctx.restore();
+  poly(ctx,[[0,-9],[8,-4],[8,4],[0,9],[-8,4],[-8,-4]],tint);
+  label(ctx,name,0,71,'800 22px system-ui','#e8d8ff');
+  label(ctx,volts+' V',0,101,'900 27px system-ui',tint);
+  ctx.restore();
+}
+
+function drawShard(x,y,shard,time) {
+  const active = state.clock >= shard.active;
+  const intensity = reduceMotion ? .78 : .7+.23*Math.sin(time*(active ? 14 : 7));
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.globalAlpha = intensity;
+  ctx.strokeStyle = '#ff916b';
+  ctx.lineWidth = 3;
+  ctx.setLineDash(active ? [] : [5,5]);
+  ctx.beginPath();
+  ctx.arc(0,0,active ? 27 : 24,0,TURN);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const tint = active ? '#fff1b7' : '#ff956e';
+  poly(ctx,[[0,-29],[12,-9],[3,-9],[12,9],[2,7],[-2,27],[-7,6],[-14,9],[-8,-12]],tint,'#36172c');
+  ctx.restore();
+}
+
+function drawRails(time) {
+  current().rails.forEach((rail,index) => {
+    const y = railY(index);
+    const selected = state.selected === index && state.mode === 'play';
+    ctx.fillStyle = selected ? '#513975a8' : '#251739d4';
+    ctx.strokeStyle = selected ? '#b98deb' : '#75519f99';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(132,y-34,696,71,12);
+    ctx.fill();
+    ctx.stroke();
+    const railGradient = ctx.createLinearGradient(RAIL_LEFT,y,RAIL_RIGHT,y);
+    railGradient.addColorStop(0,'#9c665f');
+    railGradient.addColorStop(.53,'#8262b6');
+    railGradient.addColorStop(1,'#64bba7');
+    ctx.fillStyle = railGradient;
+    ctx.fillRect(RAIL_LEFT,y-3,RAIL_RIGHT-RAIL_LEFT,6);
+    label(ctx,railLabels[index],153,y+6,'800 20px system-ui','#eee2ff');
+    label(ctx,rail.weight+'V',804,y+6,'800 17px system-ui','#cab5e6');
+    for (let node=0; node <= rail.max; node++) {
+      const x = nodeX(index,node);
+      poly(ctx,[[x,y-13],[x+13,y],[x,y+13],[x-13,y]],'#674886','#b899de');
+    }
+    const hazard = state.shard;
+    if (hazard?.rail === index) drawShard(nodeX(index,hazard.node),y,hazard,time);
+    const x = nodeX(index,state.positions[index]);
+    ctx.save();
+    ctx.shadowColor = '#72ffd5';
+    ctx.shadowBlur = selected ? 20 : 8;
+    poly(ctx,[[x,y-21],[x+13,y-13],[x+20,y],[x+13,y+13],[x,y+21],[x-13,y+13],[x-20,y],[x-13,y-13]],'#9bffe1','#e3fff8');
+    ctx.restore();
+    poly(ctx,[[x,y-11],[x+11,y],[x,y+11],[x-11,y]],'#3e8d84','#faeeee');
+  });
+}
+
+function paint(time) {
+  ctx.drawImage(cave,0,0);
+  ctx.strokeStyle = '#906ac78f';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(385,89);
+  ctx.lineTo(453,89);
+  ctx.lineTo(480,116);
+  ctx.lineTo(507,89);
+  ctx.lineTo(575,89);
+  ctx.stroke();
+  poly(ctx,[[480,66],[496,88],[480,111],[464,88]],'#7c53a8','#e2c9ff');
+  label(ctx,'MATCH '+Math.min(state.objective+1,current().targets.length)+' / '+current().targets.length,480,150,'800 20px system-ui','#dbcaee');
+  const target = current().targets[Math.min(state.objective,current().targets.length-1)];
+  drawMotor(323,87,'MOTOR A',voltage(),target,1,time);
+  drawMotor(637,87,'MOTOR B',total()-voltage(),total()-target,-1,time);
+  drawRails(time);
+}
+
+function pointerNode(event) {
+  const bounds = board.getBoundingClientRect();
+  const x = (event.clientX-bounds.left)*W/bounds.width;
+  const y = (event.clientY-bounds.top)*H/bounds.height;
+  const rail = current().rails.findIndex((_,index) => Math.abs(railY(index)-y) <= 36);
+  if (rail < 0 || x < RAIL_LEFT-28 || x > RAIL_RIGHT+28) return null;
+  const max = current().rails[rail].max;
+  const node = clamp(Math.round((x-RAIL_LEFT)*max/(RAIL_RIGHT-RAIL_LEFT)),0,max);
+  return {rail,node};
+}
+
+function slideTo(rail,node) {
+  while (state.positions[rail] !== node) {
+    if (!moveContact(rail,Math.sign(node-state.positions[rail]))) break;
+  }
+}
+
+board.addEventListener('pointerdown',event => {
+  if (state.mode !== 'play' || state.drag || event.button !== 0) return;
+  const point = pointerNode(event);
+  if (!point) return;
+  board.setPointerCapture(event.pointerId);
+  state.selected = point.rail;
+  state.drag = {rail:point.rail,id:event.pointerId};
+  slideTo(point.rail,point.node);
+});
+
+board.addEventListener('pointermove',event => {
+  const drag = state.drag;
+  if (drag?.id !== event.pointerId) return;
+  const point = pointerNode(event);
+  if (point?.rail === drag.rail) slideTo(point.rail,point.node);
+});
+
+for (const name of ['pointerup','pointercancel','lostpointercapture']) {
+  board.addEventListener(name,event => {
+    if (state.drag?.id === event.pointerId) state.drag = null;
+  });
+}
+
+const keys = { ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down' };
+document.addEventListener('keydown',event => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.code === 'KeyR' && state.mode !== 'menu' && !event.repeat) {
+    event.preventDefault();
+    play(state.index);
+    return;
+  }
+  if (state.mode !== 'play' || !keys[event.code]) return;
+  event.preventDefault();
+  readControl(keys[event.code]);
+});
+
+for (const button of controls) button.addEventListener('click',() => readControl(button.dataset.control));
+restart.addEventListener('click',() => play(state.index));
+action.addEventListener('click',() => {
+  if (state.mode === 'next') play(1);
+  else if (state.mode === 'lose') play(state.index);
+  else play(0);
+});
+
+setup(0);
+updateHUD();
+let last;
+function frame(now) {
+  if (last !== undefined) advanceHazards(Math.min((now-last)/1000,.1));
+  last = now;
+  paint(now/1000);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
