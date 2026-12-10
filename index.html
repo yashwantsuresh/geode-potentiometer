@@ -41,6 +41,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
 .split{height:9px;position:relative;margin:-2px 1px 11px;border-radius:8px;background:#b7775a;--actual:25%;--goal:75%}.split span{display:block;background:#71dfbf;width:var(--actual);height:100%;border-radius:8px 0 0 8px;transition:width .15s}.split::after{content:"";position:absolute;left:clamp(2px,var(--goal),calc(100% - 2px));width:2px;background:#fff1e0;top:-3px;bottom:-3px;box-shadow:0 0 0 1px #21122d}@media(prefers-reduced-motion:reduce){.split span{transition:none}}
 .guide{color:#e1d3f6;font-size:13px;font-variant-numeric:tabular-nums}.guide:empty{display:none}
 .readouts{display:flex;flex-wrap:wrap;column-gap:19px;row-gap:3px;margin-top:8px}.readouts p+p{color:var(--muted)}
+.probe{min-height:18px;color:#e7c7ff;margin-top:3px}.probe:empty{display:none}
 </style>
 </head>
 <body>
@@ -73,6 +74,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
   <button type="button" data-control="down" aria-label="Select next rail" disabled>↓ Rail</button>
 </div>
 <div class="readouts"><p id="voltageGuide" class="guide"></p><p class="guide" id="railGuide" aria-live="polite"></p></div>
+<p id="probe" class="guide probe" aria-hidden="true"></p>
 <p id="help" class="help">Drag or click a rail. Use ← → to slide, ↑ ↓ to select a rail, and R to restart.</p>
 </main>
 <script>
@@ -97,7 +99,7 @@ const levels = [
   { name:'Calibration', moves:4, targets:[6,2], rails: [{ max: 4, weight: 2, start: 1 }] },
   { name:'Resonance', moves:10, targets:[16,5,22], rails: [{ max: 6, weight: 1, start: 2 },{ max: 5, weight: 2, start: 1 },{ max: 4, weight: 3, start: 2 }] }
 ];
-const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null };
+const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null, probe:null };
 const current = () => levels[state.index];
 const clamp = (number, minimum, maximum) => Math.max(minimum, Math.min(maximum,number));
 
@@ -210,6 +212,7 @@ function updateRailGuide() {
 
 function updateHUD() {
   updateRailGuide();
+  preview(state.probe);
   const goal = current().targets[Math.min(state.objective,current().targets.length-1)];
   const a = voltage();
   document.querySelector('#stageName').textContent = current().name;
@@ -256,6 +259,7 @@ function setup(index) {
   state.round = 0;
   state.shard = null;
   state.drag = null;
+  state.probe = null;
 }
 
 function play(index) {
@@ -427,6 +431,14 @@ function drawRails(time) {
       const x = nodeX(index,node);
       poly(ctx,[[x,y-13],[x+13,y],[x,y+13],[x-13,y]],'#674886','#b899de');
     }
+    if (state.probe?.rail === index) {
+      const projected = nodeX(index,state.probe.node);
+      ctx.strokeStyle = '#f0c4ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(projected,y,18,0,TURN);
+      ctx.stroke();
+    }
     const hazard = state.shard;
     if (hazard?.rail === index) drawShard(nodeX(index,hazard.node),y,hazard,time);
     const x = nodeX(index,state.positions[index]);
@@ -469,6 +481,15 @@ function pointerNode(event) {
   return {rail,node};
 }
 
+function preview(point) {
+  state.probe = state.mode === "play" ? point : null;
+  const probe = document.querySelector("#probe");
+  if (!state.probe) { probe.textContent = ""; return; }
+  const steps = point.node-state.positions[point.rail];
+  const a = voltage()+steps*current().rails[point.rail].weight;
+  probe.textContent = "Preview "+a+" / "+(total()-a)+" V · "+Math.abs(steps)+" "+(Math.abs(steps) === 1 ? "move" : "moves");
+}
+
 function slideTo(rail,node) {
   while (state.positions[rail] !== node) {
     if (!moveContact(rail,Math.sign(node-state.positions[rail]))) break;
@@ -482,14 +503,17 @@ board.addEventListener('pointerdown',event => {
   board.setPointerCapture(event.pointerId);
   state.selected = point.rail;
   updateRailGuide();
+  preview(null);
   state.drag = {rail:point.rail,id:event.pointerId};
   slideTo(point.rail,point.node);
 });
 
+board.addEventListener("pointerleave",() => preview(null));
 board.addEventListener('pointermove',event => {
   const drag = state.drag;
-  if (drag?.id !== event.pointerId) return;
   const point = pointerNode(event);
+  if (!drag && event.pointerType === "mouse") preview(point);
+  if (drag?.id !== event.pointerId) return;
   if (point?.rail === drag.rail) slideTo(point.rail,point.node);
 });
 
