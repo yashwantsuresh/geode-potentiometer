@@ -38,6 +38,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
 .help{margin-top:10px;color:var(--muted);font-size:clamp(11px,1.6vw,13px);line-height:1.45}
 @media(max-width:560px){.stats div{padding-block:7px}.card button{margin-top:8px;min-height:32px;padding:5px 10px}.feedback{min-height:38px}.controls button{font-size:11px}}
 .checkpoints{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 9px;color:var(--muted);font-size:12px;font-weight:750}.checkpoints ol{display:flex;gap:6px;list-style:none;margin:0;padding:0}.checkpoints li{padding:3px 9px;border-radius:5px;border:1px solid var(--line);font-variant-numeric:tabular-nums}.checkpoints [data-state="current"]{color:#f7efff;border-color:#b48fe2}.checkpoints [data-state="done"]{color:var(--mint);border-color:#6cc9aa}
+.split{height:9px;position:relative;margin:-2px 1px 11px;border-radius:8px;background:#b7775a;--actual:25%;--goal:75%}.split span{display:block;background:#71dfbf;width:var(--actual);height:100%;border-radius:8px 0 0 8px;transition:width .15s}.split::after{content:"";position:absolute;left:clamp(2px,var(--goal),calc(100% - 2px));width:2px;background:#fff1e0;top:-3px;bottom:-3px;box-shadow:0 0 0 1px #21122d}@media(prefers-reduced-motion:reduce){.split span{transition:none}}
 </style>
 </head>
 <body>
@@ -50,6 +51,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none}
   <div><dt>Motor B</dt><dd id="motorB">6 V</dd></div>
   <div><dt>Target A / B</dt><dd class="goal" id="target">6 / 2 V</dd></div>
 </dl>
+<div class="split" id="split" aria-hidden="true"><span></span></div>
 <div class="checkpoints"><span id="objectiveLabel">Voltage matches</span><ol id="checkpoints" aria-labelledby="objectiveLabel"></ol></div>
 <section class="stage" aria-label="Geode puzzle">
   <canvas id="board" width="960" height="490" tabindex="0" aria-label="Quartz rails and twin motors" aria-describedby="help">Use the slider buttons to play.</canvas>
@@ -205,6 +207,9 @@ function updateHUD() {
   displays.motorA.textContent = a+' V';
   displays.motorB.textContent = (total()-a)+' V';
   displays.target.textContent = goal+' / '+(total()-goal)+' V';
+  const split = document.querySelector('#split');
+  split.style.setProperty('--actual',100*a/total()+'%');
+  split.style.setProperty('--goal',100*goal/total()+'%');
   const checkpoints = document.querySelector('#checkpoints');
   checkpoints.replaceChildren(...current().targets.map((target,index) => {
     const item = document.createElement('li');
