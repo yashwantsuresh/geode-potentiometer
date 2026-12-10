@@ -42,6 +42,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 .guide{color:#e1d3f6;font-size:13px;font-variant-numeric:tabular-nums}.guide:empty{display:none}
 .readouts{display:flex;flex-wrap:wrap;column-gap:19px;row-gap:3px;margin-top:8px}.readouts p+p{color:var(--muted)}
 .probe{min-height:18px;color:#e7c7ff;margin-top:3px}.probe:empty{display:none}
+@media(max-width:560px){header{flex-wrap:wrap}header h1{flex:1;min-width:160px}.controls button{min-height:44px}.stats dt{letter-spacing:.025em}.stats div{padding-inline:5px}.checkpoints li{padding-inline:6px}.feedback{min-height:44px}}.controls button:active:enabled{background:#57327e;transform:translateY(1px)}.stats dd[data-low="true"]{color:var(--amber)}
 </style>
 </head>
 <body>
@@ -218,6 +219,7 @@ function updateHUD() {
   document.querySelector('#stageName').textContent = current().name;
   displays.level.textContent = (state.index+1)+' / '+levels.length;
   displays.moves.textContent = String(state.moves);
+  displays.moves.dataset.low = state.moves <= 2;
   displays.motorA.textContent = a+' V';
   displays.motorB.textContent = (total()-a)+' V';
   displays.target.textContent = goal+' / '+(total()-goal)+' V';
@@ -426,7 +428,7 @@ function drawRails(time) {
     ctx.fillStyle = railGradient;
     ctx.fillRect(RAIL_LEFT,y-3,RAIL_RIGHT-RAIL_LEFT,6);
     label(ctx,railLabels[index],153,y+6,'800 20px system-ui','#eee2ff');
-    label(ctx,rail.weight+'V',804,y+6,'800 17px system-ui','#cab5e6');
+    label(ctx,rail.weight+'V',804,y+6,'800 20px system-ui','#e4d3ff');
     for (let node=0; node <= rail.max; node++) {
       const x = nodeX(index,node);
       poly(ctx,[[x,y-13],[x+13,y],[x,y+13],[x-13,y]],'#674886','#b899de');
