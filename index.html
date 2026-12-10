@@ -49,7 +49,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 </head>
 <body>
 <main>
-<header><h1>Geode Potentiometer</h1><div class="toolbar"><button id="undo" type="button" disabled>Undo</button><button id="pause" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart level</button></div></header>
+<header><h1>Geode Potentiometer</h1><div class="toolbar"><button id="sound" type="button" aria-pressed="false">Sound off</button><button id="undo" type="button" disabled>Undo</button><button id="pause" type="button" disabled>Pause</button><button id="restart" type="button" disabled>Restart level</button></div></header>
 <dl class="stats" aria-label="Puzzle dashboard">
   <div><dt id="stageName">Calibration</dt><dd id="level">1 / 2</dd></div>
   <div><dt>Moves</dt><dd id="moves">4</dd></div>
@@ -104,6 +104,46 @@ const levels = [
   { name:'Resonance', moves:10, targets:[16,5,22], rails: [{ max: 6, weight: 1, start: 2 },{ max: 5, weight: 2, start: 1 },{ max: 4, weight: 3, start: 2 }] }
 ];
 const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null, probe:null, previousMove:null };
+let audioContext;
+let soundEnabled = false;
+const sounds = {step:[290],warning:[240,180],match:[414,552,696],strike:[130,100]};
+function cue(kind) {
+  if (!soundEnabled || audioContext?.state !== 'running') return;
+  for (const [index,pitch] of sounds[kind].entries()) {
+    const time = audioContext.currentTime+index*.075;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = pitch;
+    gain.gain.setValueAtTime(.0001,time);
+    gain.gain.exponentialRampToValueAtTime(kind === 'step' ? .032 : .057,time+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,time+.145);
+    oscillator.connect(gain).connect(audioContext.destination);
+    oscillator.start(time);
+    oscillator.stop(time+.15);
+  }
+}
+const soundButton = document.querySelector('#sound');
+soundButton.addEventListener('click',async() => {
+  if (soundEnabled) {
+    soundEnabled = false;
+  } else {
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) throw Error('Audio unavailable');
+      audioContext ??= new Audio();
+      await audioContext.resume();
+      soundEnabled = audioContext.state === 'running';
+    } catch {
+      soundButton.disabled = true;
+      soundButton.textContent = 'Sound unavailable';
+      return;
+    }
+  }
+  soundButton.setAttribute('aria-pressed',String(soundEnabled));
+  soundButton.textContent = soundEnabled ? 'Sound on' : 'Sound off';
+  if (soundEnabled) cue('step');
+});
 const current = () => levels[state.index];
 const clamp = (number, minimum, maximum) => Math.max(minimum, Math.min(maximum,number));
 
@@ -317,6 +357,7 @@ function acceptMatch() {
   state.moves += REFUND;
   state.drag = null;
   message('Exact match. +2 moves refunded.','good');
+  cue('match');
   if (state.objective === current().targets.length) {
     if (state.index === 0) {
       result('next','Level 1 complete','Calibration is stable. In Resonance, use three rails and leave flashing nodes before they strike.','Start level 2');
@@ -337,6 +378,7 @@ function checkShardCollision() {
   state.positions[shard.rail] += shard.node === max ? -1 : 1;
   state.drag = null;
   message('Crystal strike. -2 moves and the contact was knocked aside.','warning');
+  cue('strike');
   return true;
 }
 
@@ -350,6 +392,7 @@ function moveContact(rail, direction) {
   state.moves--;
   const hit = checkShardCollision();
   const matched = acceptMatch();
+  if (!hit && !matched) cue('step');
   if (state.moves === 0 && state.mode === 'play') lose();
   updateHUD();
   return !hit && !matched && state.mode === 'play';
@@ -390,6 +433,7 @@ function advanceHazards(seconds) {
     state.shard = { rail, node:target, active:state.clock+2.1, end:state.clock+3.05, hit:false };
     state.nextShard = state.clock+4.45;
     state.round++;
+    cue('warning');
     message('Resonance on rail '+railLabels[rail]+'. Keep clear of the flashing node.','warning');
   }
   if (checkShardCollision()) {
