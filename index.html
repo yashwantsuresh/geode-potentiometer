@@ -45,6 +45,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
 @media(max-width:560px){header{flex-wrap:wrap}header h1{flex:1;min-width:160px}.controls button{min-height:44px}.stats dt{letter-spacing:.025em}.stats div{padding-inline:5px}.checkpoints li{padding-inline:6px}.feedback{min-height:44px}}.controls button:active:enabled{background:#57327e;transform:translateY(1px)}.stats dd[data-low="true"]{color:var(--amber)}
 .toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.toolbar button{min-height:40px}
 .shardTimer{margin:8px 0 0;color:var(--amber);font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;min-height:17px}.shardTimer:empty{display:none}
+.card .attemptStats{color:var(--mint);font-variant-numeric:tabular-nums;font-size:12px;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -64,6 +65,7 @@ canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:no
   <div id="overlay" class="overlay">
     <div class="card">
       <h2 id="screenTitle">Split the voltage</h2>
+      <p id="attemptStats" class="attemptStats" hidden></p>
       <p id="screenText">Slide the quartz contact until both motors show their exact target. Each node crossed spends one move. Each new exact match refunds two.</p>
       <button id="action" type="button">Start level 1</button>
     </div>
@@ -103,7 +105,7 @@ const levels = [
   { name:'Calibration', moves:4, targets:[6,2], rails: [{ max: 4, weight: 2, start: 1 }] },
   { name:'Resonance', moves:10, targets:[16,5,22], rails: [{ max: 6, weight: 1, start: 2 },{ max: 5, weight: 2, start: 1 },{ max: 4, weight: 3, start: 2 }] }
 ];
-const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null, probe:null, previousMove:null };
+const state = { mode: 'menu', index:0, positions:[], objective:0, moves:0, selected:0, clock:0, nextShard:4, round:0, shard:null, drag:null, probe:null, previousMove:null, steps:0, hits:0 };
 let audioContext;
 let soundEnabled = false;
 const sounds = {step:[290],warning:[240,180],match:[414,552,696],strike:[130,100]};
@@ -312,6 +314,8 @@ function setup(index) {
   state.drag = null;
   state.probe = null;
   state.previousMove = null;
+  state.steps = 0;
+  state.hits = 0;
 }
 
 function play(index) {
@@ -325,6 +329,9 @@ function play(index) {
 
 function result(mode, title, details, button, focus = true) {
   state.mode = mode;
+  const summary = document.querySelector("#attemptStats");
+  summary.hidden = mode === "paused";
+  summary.textContent = state.objective+"/"+current().targets.length+" matches · "+state.steps+" steps · "+state.hits+" shard hits";
   state.drag = null;
   document.querySelector('#screenTitle').textContent = title;
   document.querySelector('#screenText').textContent = details;
@@ -372,6 +379,7 @@ function checkShardCollision() {
   const shard = state.shard;
   if (!shard || shard.hit || state.clock < shard.active || state.positions[shard.rail] !== shard.node) return false;
   shard.hit = true;
+  state.hits++;
   shard.hitAt = state.clock;
   state.moves = Math.max(0,state.moves-SHARD_COST);
   const max = current().rails[shard.rail].max;
@@ -389,6 +397,7 @@ function moveContact(rail, direction) {
   if (previous === next) return false;
   if (state.index === 0) state.previousMove = {rail,node:previous,moves:state.moves};
   state.positions[rail] = next;
+  state.steps++;
   state.moves--;
   const hit = checkShardCollision();
   const matched = acceptMatch();
@@ -403,6 +412,7 @@ function undoPracticeMove() {
   if (!move || state.index !== 0 || (state.mode !== "play" && state.mode !== "lose")) return;
   state.positions[move.rail] = move.node;
   state.moves = move.moves;
+  state.steps--;
   state.previousMove = null;
   state.mode = "play";
   overlay.hidden = true;
