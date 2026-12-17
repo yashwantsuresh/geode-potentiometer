@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#100c20">
 <title>Geode Potentiometer</title>
+<link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f5eeff;background:#100c20;--panel:#1d1531;--line:#9c73e445;--muted:#c2b2dc;--mint:#9bffe1;--amber:#ffc57c}
 *{box-sizing:border-box}
@@ -22,9 +23,10 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-
 .stats dt{font-size:clamp(9px,1.3vw,11px);font-weight:800;letter-spacing:.065em;text-transform:uppercase;color:var(--muted)}
 .stats dd{font-size:clamp(14px,2.5vw,24px);font-weight:850;margin:3px 0 0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats .goal{color:var(--mint);font-size:clamp(12px,2.4vw,24px)}
-.stage{position:relative;overflow:hidden;border-radius:12px;border:1px solid #a884ef77;background:#190f31;box-shadow:0 18px 46px #08041680,0 0 26px #9b63d51a}
-canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;touch-action:none}
-.overlay{display:grid;place-items:center;position:absolute;inset:0;padding:12px;background:#0a0716a0}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;border-radius:12px;border:1px solid #a884ef77;background:#190f31;box-shadow:0 18px 46px #08041680,0 0 26px #9b63d51a}
+canvas,.overlay{grid-area:1/1}
+canvas{width:100%;height:auto;aspect-ratio:960/490;display:block;align-self:center;touch-action:none}
+.overlay{display:grid;place-items:center;padding:12px;background:#0a0716a0}
 .overlay[hidden]{display:none}
 .card{width:min(100%,412px);padding:clamp(12px,3vw,29px);border:1px solid #b388ef83;background:#1e1534f7;border-radius:11px;box-shadow:0 14px 42px #080413b0}
 .card h2{font-size:clamp(19px,4.1vw,40px);line-height:1;letter-spacing:-.055em;margin-bottom:8px}
@@ -147,6 +149,7 @@ soundButton.addEventListener('click',async() => {
   if (soundEnabled) {
     soundEnabled = false;
   } else {
+    soundButton.disabled = true;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw Error('Audio unavailable');
@@ -154,10 +157,10 @@ soundButton.addEventListener('click',async() => {
       await audioContext.resume();
       soundEnabled = audioContext.state === 'running';
     } catch {
-      soundButton.disabled = true;
       soundButton.textContent = 'Sound unavailable';
       return;
     }
+    soundButton.disabled = false;
   }
   soundButton.setAttribute('aria-pressed',String(soundEnabled));
   soundButton.textContent = soundEnabled ? 'Sound on' : 'Sound off';
@@ -497,7 +500,7 @@ function advanceHazards(seconds) {
     state.nextShard = state.clock+4.45;
     state.round++;
     cue('warning');
-    message('Resonance on rail '+railLabels[rail]+'. Keep clear of the flashing node.','warning');
+    message('Crystal warning on rail '+railLabels[rail]+', node '+(target+1)+'. Move clear before the strike.','warning');
   }
   if (checkShardCollision()) {
     acceptMatch();
@@ -782,7 +785,13 @@ function frame(now) {
   if (last !== undefined) advanceHazards(Math.min((now-last)/1000,.1));
   const countdown = document.querySelector('#shardTimer');
   const shard = state.mode === 'play' ? state.shard : null;
-  const text = shard ? 'Rail '+railLabels[shard.rail]+' · node '+(shard.node+1)+(state.clock < shard.active ? ' · strike in '+(shard.active-state.clock).toFixed(1)+' s' : ' · active strike') : '';
+  let text = '';
+  if (shard) {
+    const node = 'Rail '+railLabels[shard.rail]+' · node '+(shard.node+1);
+    if (shard.hit) text = node+' · contact hit';
+    else if (state.clock < shard.active) text = node+' · strike in '+(shard.active-state.clock).toFixed(1)+' s';
+    else text = node+' · active strike';
+  }
   if (countdown.textContent !== text) countdown.textContent = text;
   last = now;
   paint(now/1000);
